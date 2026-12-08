@@ -1,8 +1,8 @@
-/******************* 
+﻿/******************* 
  * Eyetracker *
  *******************/
 
-import { core, data, sound, util, visual, hardware } from 'https://lib.pavlovia.org/psychojs-2024.2.4.js';
+import { core, data, sound, util, visual, hardware } from './lib/psychojs-2026.2.5.js';
 const { PsychoJS } = core;
 const { TrialHandler, MultiStairHandler } = data;
 const { Scheduler } = util;
@@ -47,12 +47,12 @@ psychoJS.scheduleCondition(function() { return (psychoJS.gui.dialogComponent.but
 // flowScheduler gets run if the participants presses OK
 flowScheduler.add(updateInfo); // add timeStamp
 flowScheduler.add(experimentInit);
-flowScheduler.add(InstruccionesRoutineBegin());
-flowScheduler.add(InstruccionesRoutineEachFrame());
-flowScheduler.add(InstruccionesRoutineEnd());
 flowScheduler.add(calibracionRoutineBegin());
 flowScheduler.add(calibracionRoutineEachFrame());
 flowScheduler.add(calibracionRoutineEnd());
+flowScheduler.add(InstruccionesRoutineBegin());
+flowScheduler.add(InstruccionesRoutineEachFrame());
+flowScheduler.add(InstruccionesRoutineEnd());
 const loopEnsayoLoopScheduler = new Scheduler(psychoJS);
 flowScheduler.add(loopEnsayoLoopBegin(loopEnsayoLoopScheduler));
 flowScheduler.add(loopEnsayoLoopScheduler);
@@ -73,7 +73,6 @@ psychoJS.start({
   resources: [
     // resources:
     {'name': 'estimulos.csv', 'path': 'estimulos.csv'},
-    {'name': 'face_landmarker.task', 'path': 'face_landmarker.task'},
     {'name': 'estimulos.csv', 'path': 'estimulos.csv'},
   ]
 });
@@ -111,11 +110,11 @@ async function updateInfo() {
 }
 
 
+var calibracionClock;
+var fondo_cal;
 var InstruccionesClock;
 var textoInstrucciones;
 var inicio;
-var calibracionClock;
-var fondo_cal;
 var EnsayoClock;
 var cruz;
 var txtPalabra;
@@ -126,42 +125,8 @@ var salir;
 var globalClock;
 var routineTimer;
 async function experimentInit() {
-  // Initialize components for Routine "Instrucciones"
-  InstruccionesClock = new util.Clock();
-  textoInstrucciones = new visual.TextStim({
-    win: psychoJS.window,
-    name: 'textoInstrucciones',
-    text: 'Bienvenido.\n\nEn esta tarea aparecer�n palabras en la pantalla.\n\nSi la palabra aparece en VERDE,\npresiona la barra espaciadora lo m�s r�pido posible.\n\nSi la palabra aparece en ROJO,\nNO presiones ninguna tecla.\n\nMant�n la mirada en el centro de la pantalla.\n\nPresiona ESPACIO para comenzar.',
-    font: 'Arial',
-    units: undefined, 
-    pos: [0, 0], draggable: false, height: 0.05,  wrapWidth: undefined, ori: 0.0,
-    languageStyle: 'LTR',
-    color: new util.Color('white'),  opacity: undefined,
-    depth: 0.0 
-  });
-  
-  inicio = new core.Keyboard({psychoJS: psychoJS, clock: new util.Clock(), waitForStart: true});
-  
   // Initialize components for Routine "calibracion"
   calibracionClock = new util.Clock();
-  window.gazeX = null;
-  window.gazeY = null;
-  
-  const wgScript = document.createElement('script');
-  wgScript.src = 'https://webgazer.cs.brown.edu/webgazer.js';
-  wgScript.onload = () => {
-    webgazer
-      .showVideo(false)
-      .showFaceOverlay(false)
-      .showPredictionPoints(false)
-      .setGazeListener((data, elapsedTime) => {
-        if (data) {
-          window.gazeX = data.x;
-          window.gazeY = data.y;
-        }
-      }).begin();
-  };
-  document.head.appendChild(wgScript);
   fondo_cal = new visual.TextStim({
     win: psychoJS.window,
     name: 'fondo_cal',
@@ -173,6 +138,22 @@ async function experimentInit() {
     color: new util.Color('white'),  opacity: undefined,
     depth: -1.0 
   });
+  
+  // Initialize components for Routine "Instrucciones"
+  InstruccionesClock = new util.Clock();
+  textoInstrucciones = new visual.TextStim({
+    win: psychoJS.window,
+    name: 'textoInstrucciones',
+    text: 'Bienvenido.\n\nEn esta tarea aparecerán palabras en la pantalla.\n\nSi la palabra aparece en VERDE,\npresiona la barra espaciadora lo más rápido posible.\n\nSi la palabra aparece en ROJO,\nNO presiones ninguna tecla.\n\nMantén la mirada en el centro de la pantalla.\n\nPresiona ESPACIO para comenzar.',
+    font: 'Arial',
+    units: undefined, 
+    pos: [0, 0], draggable: false, height: 0.05,  wrapWidth: undefined, ori: 0.0,
+    languageStyle: 'LTR',
+    color: new util.Color('white'),  opacity: undefined,
+    depth: 0.0 
+  });
+  
+  inicio = new core.Keyboard({psychoJS: psychoJS, clock: new util.Clock(), waitForStart: true});
   
   // Initialize components for Routine "Ensayo"
   EnsayoClock = new util.Clock();
@@ -203,20 +184,16 @@ async function experimentInit() {
   respuesta = new core.Keyboard({psychoJS: psychoJS, clock: new util.Clock(), waitForStart: true});
   
   // Run 'Begin Experiment' code from code
-  window.total_aciertos = 0;
-  window.total_omisiones = 0;
-  window.total_errores_comision = 0;
-  window.total_aciertos_inhibicion = 0;
-  window.lista_gx = [];
-  window.lista_gy = [];
-  window.muestras_totales_ensayo = 0;
-  window.muestras_validas_ensayo = 0;
+  var total_aciertos = 0;
+  var total_omisiones = 0;
+  var total_errores_comision = 0;
+  var total_aciertos_inhibicion = 0;
   // Initialize components for Routine "Final"
   FinalClock = new util.Clock();
   textoFinal = new visual.TextStim({
     win: psychoJS.window,
     name: 'textoFinal',
-    text: 'La tarea ha finalizado.\n\nGracias por tu participaci�n.\n\nPresiona ESPACIO para salir.',
+    text: 'La tarea ha finalizado.\n\nGracias por tu participación.\n\nPresiona ESPACIO para salir.',
     font: 'Arial',
     units: undefined, 
     pos: [0, 0], draggable: false, height: 0.05,  wrapWidth: undefined, ori: 0.0,
@@ -239,6 +216,172 @@ var t;
 var frameN;
 var continueRoutine;
 var routineForceEnded;
+var calibracionMaxDurationReached;
+var calibracionMaxDuration;
+var calibracionComponents;
+function calibracionRoutineBegin(snapshot) {
+  return async function () {
+    TrialHandler.fromSnapshot(snapshot); // ensure that .thisN vals are up to date
+    
+    //--- Prepare to start Routine 'calibracion' ---
+    t = 0;
+    frameN = -1;
+    continueRoutine = true; // until we're told otherwise
+    // keep track of whether this Routine was forcibly ended
+    routineForceEnded = false;
+    calibracionClock.reset();
+    routineTimer.reset();
+    calibracionMaxDurationReached = false;
+    // update component parameters for each repeat
+    // Run 'Begin Routine' code from code_2
+    window.webgazerReady = false;
+    window.calibracionTerminada = false;
+    
+    // Crear contenedor visual de calibración encima del lienzo de PsychoJS
+    const overlay = document.createElement('div');
+    overlay.id = 'cal-overlay';
+    overlay.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:#1a1a1a;z-index:9999;color:white;font-family:sans-serif;';
+    overlay.innerHTML = '<p id="cal-msg" style="text-align:center;margin-top:20px;font-size:18px;">Cargando cámara... Por favor permite el acceso y mira cada punto rojo mientras haces clic 3 veces en él.</p>';
+    document.body.appendChild(overlay);
+    
+    // Coordenadas (en %) de los 5 puntos de calibración
+    const puntos = [
+      { x: 15, y: 15 },
+      { x: 85, y: 15 },
+      { x: 50, y: 50 },
+      { x: 15, y: 85 },
+      { x: 85, y: 85 }
+    ];
+    
+    let puntosCompletados = 0;
+    
+    function iniciarPuntos() {
+      puntos.forEach((pt) => {
+        let clics = 0;
+        const btn = document.createElement('button');
+        btn.style.cssText = `position:absolute;left:${pt.x}%;top:${pt.y}%;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:50%;background:#e74c3c;border:3px solid white;cursor:pointer;`;
+        
+        btn.onclick = () => {
+          clics++;
+          if (clics === 1) btn.style.background = '#f39c12';
+          if (clics === 2) btn.style.background = '#f1c40f';
+          if (clics >= 3) {
+            btn.style.background = '#2ecc71';
+            btn.disabled = true;
+            puntosCompletados++;
+            if (puntosCompletados === puntos.length) {
+              setTimeout(() => {
+                overlay.remove();
+                // Ocultar el cuadro de video para no tapar el Go/No-Go
+                webgazer.showVideoPreview(false).showPredictionPoints(false);
+                window.calibracionTerminada = true;
+              }, 500);
+            }
+          }
+        };
+        overlay.appendChild(btn);
+      });
+    }
+    
+    // Cargar script de WebGazer dinámicamente
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/webgazer@3.0.0/dist/webgazer.min.js';
+    script.onload = async () => {
+      await webgazer.setRegression('ridge').begin();
+      webgazer.showVideoPreview(true).showPredictionPoints(true);
+      window.webgazerReady = true;
+      iniciarPuntos();
+    };
+    document.head.appendChild(script);
+    psychoJS.experiment.addData('calibracion.started', globalClock.getTime());
+    calibracionMaxDuration = null
+    // keep track of which components have finished
+    calibracionComponents = [];
+    calibracionComponents.push(fondo_cal);
+    
+    for (const thisComponent of calibracionComponents)
+      if ('status' in thisComponent)
+        thisComponent.status = PsychoJS.Status.NOT_STARTED;
+    return Scheduler.Event.NEXT;
+  }
+}
+
+
+function calibracionRoutineEachFrame() {
+  return async function () {
+    //--- Loop for each frame of Routine 'calibracion' ---
+    // get current time
+    t = calibracionClock.getTime();
+    frameN = frameN + 1;// number of completed frames (so 0 is the first frame)
+    // update/draw components on each frame
+    // Run 'Each Frame' code from code_2
+    if (window.calibracionTerminada === true) {
+      continueRoutine = false;
+    }
+    
+    // *fondo_cal* updates
+    if (t >= 0.0 && fondo_cal.status === PsychoJS.Status.NOT_STARTED) {
+      // keep track of start time/frame for later
+      fondo_cal.tStart = t;  // (not accounting for frame time here)
+      fondo_cal.frameNStart = frameN;  // exact frame index
+      
+      fondo_cal.setAutoDraw(true);
+    }
+    
+    
+    // if fondo_cal is active this frame...
+    if (fondo_cal.status === PsychoJS.Status.STARTED) {
+    }
+    
+    // check for quit (typically the Esc key)
+    if (psychoJS.experiment.experimentEnded || psychoJS.eventManager.getKeys({keyList:['escape']}).length > 0) {
+      return quitPsychoJS('The [Escape] key was pressed. Goodbye!', false);
+    }
+    
+    // check if the Routine should terminate
+    if (!continueRoutine) {  // a component has requested a forced-end of Routine
+      routineForceEnded = true;
+      return Scheduler.Event.NEXT;
+    }
+    
+    continueRoutine = false;  // reverts to True if at least one component still running
+    for (const thisComponent of calibracionComponents)
+      if ('status' in thisComponent && thisComponent.status !== PsychoJS.Status.FINISHED) {
+        continueRoutine = true;
+        break;
+      }
+    
+    // refresh the screen if continuing
+    if (continueRoutine) {
+      return Scheduler.Event.FLIP_REPEAT;
+    } else {
+      return Scheduler.Event.NEXT;
+    }
+  };
+}
+
+
+function calibracionRoutineEnd(snapshot) {
+  return async function () {
+    //--- Ending Routine 'calibracion' ---
+    for (const thisComponent of calibracionComponents) {
+      if (typeof thisComponent.setAutoDraw === 'function') {
+        thisComponent.setAutoDraw(false);
+      }
+    }
+    psychoJS.experiment.addData('calibracion.stopped', globalClock.getTime());
+    // the Routine "calibracion" was not non-slip safe, so reset the non-slip timer
+    routineTimer.reset();
+    
+    // Routines running outside a loop should always advance the datafile row
+    if (currentLoop === psychoJS.experiment) {
+      psychoJS.experiment.nextEntry(snapshot);
+    }
+    return Scheduler.Event.NEXT;
+  }
+}
+
+
 var InstruccionesMaxDurationReached;
 var _inicio_allKeys;
 var InstruccionesMaxDuration;
@@ -387,110 +530,6 @@ function InstruccionesRoutineEnd(snapshot) {
 }
 
 
-var calibracionMaxDurationReached;
-var calibracionMaxDuration;
-var calibracionComponents;
-function calibracionRoutineBegin(snapshot) {
-  return async function () {
-    TrialHandler.fromSnapshot(snapshot); // ensure that .thisN vals are up to date
-    
-    //--- Prepare to start Routine 'calibracion' ---
-    t = 0;
-    frameN = -1;
-    continueRoutine = true; // until we're told otherwise
-    // keep track of whether this Routine was forcibly ended
-    routineForceEnded = false;
-    calibracionClock.reset();
-    routineTimer.reset();
-    calibracionMaxDurationReached = false;
-    // update component parameters for each repeat
-    psychoJS.experiment.addData('calibracion.started', globalClock.getTime());
-    calibracionMaxDuration = null
-    // keep track of which components have finished
-    calibracionComponents = [];
-    calibracionComponents.push(fondo_cal);
-    
-    for (const thisComponent of calibracionComponents)
-      if ('status' in thisComponent)
-        thisComponent.status = PsychoJS.Status.NOT_STARTED;
-    return Scheduler.Event.NEXT;
-  }
-}
-
-
-function calibracionRoutineEachFrame() {
-  return async function () {
-    //--- Loop for each frame of Routine 'calibracion' ---
-    // get current time
-    t = calibracionClock.getTime();
-    frameN = frameN + 1;// number of completed frames (so 0 is the first frame)
-    // update/draw components on each frame
-    // Run 'Each Frame' code from code_2
-    continueRoutine = false;
-    
-    // *fondo_cal* updates
-    if (t >= 0.0 && fondo_cal.status === PsychoJS.Status.NOT_STARTED) {
-      // keep track of start time/frame for later
-      fondo_cal.tStart = t;  // (not accounting for frame time here)
-      fondo_cal.frameNStart = frameN;  // exact frame index
-      
-      fondo_cal.setAutoDraw(true);
-    }
-    
-    
-    // if fondo_cal is active this frame...
-    if (fondo_cal.status === PsychoJS.Status.STARTED) {
-    }
-    
-    // check for quit (typically the Esc key)
-    if (psychoJS.experiment.experimentEnded || psychoJS.eventManager.getKeys({keyList:['escape']}).length > 0) {
-      return quitPsychoJS('The [Escape] key was pressed. Goodbye!', false);
-    }
-    
-    // check if the Routine should terminate
-    if (!continueRoutine) {  // a component has requested a forced-end of Routine
-      routineForceEnded = true;
-      return Scheduler.Event.NEXT;
-    }
-    
-    continueRoutine = false;  // reverts to True if at least one component still running
-    for (const thisComponent of calibracionComponents)
-      if ('status' in thisComponent && thisComponent.status !== PsychoJS.Status.FINISHED) {
-        continueRoutine = true;
-        break;
-      }
-    
-    // refresh the screen if continuing
-    if (continueRoutine) {
-      return Scheduler.Event.FLIP_REPEAT;
-    } else {
-      return Scheduler.Event.NEXT;
-    }
-  };
-}
-
-
-function calibracionRoutineEnd(snapshot) {
-  return async function () {
-    //--- Ending Routine 'calibracion' ---
-    for (const thisComponent of calibracionComponents) {
-      if (typeof thisComponent.setAutoDraw === 'function') {
-        thisComponent.setAutoDraw(false);
-      }
-    }
-    psychoJS.experiment.addData('calibracion.stopped', globalClock.getTime());
-    // the Routine "calibracion" was not non-slip safe, so reset the non-slip timer
-    routineTimer.reset();
-    
-    // Routines running outside a loop should always advance the datafile row
-    if (currentLoop === psychoJS.experiment) {
-      psychoJS.experiment.nextEntry(snapshot);
-    }
-    return Scheduler.Event.NEXT;
-  }
-}
-
-
 var loopEnsayo;
 function loopEnsayoLoopBegin(loopEnsayoLoopScheduler, snapshot) {
   return async function() {
@@ -578,10 +617,9 @@ function EnsayoRoutineBegin(snapshot) {
     respuesta.rt = undefined;
     _respuesta_allKeys = [];
     // Run 'Begin Routine' code from code
-    window.lista_gx = [];
-    window.lista_gy = [];
-    window.muestras_totales_ensayo = 0;
-    window.muestras_validas_ensayo = 0;
+    window.trialGazeX = [];
+    window.trialGazeY = [];
+    window.trialGazeT = [];
     psychoJS.experiment.addData('Ensayo.started', globalClock.getTime());
     EnsayoMaxDuration = null
     // keep track of which components have finished
@@ -702,11 +740,13 @@ function EnsayoRoutineEachFrame() {
       }
       
       // Run 'Each Frame' code from code
-      window.muestras_totales_ensayo += 1;
-      if (typeof window.gazeX === 'number' && !isNaN(window.gazeX)) {
-        window.muestras_validas_ensayo += 1;
-        window.lista_gx.push(window.gazeX);
-        window.lista_gy.push(window.gazeY);
+      if (window.webgazerReady && typeof webgazer !== 'undefined') {
+        const pred = webgazer.getCurrentPrediction();
+        if (pred) {
+          window.trialGazeX.push(Math.round(pred.x));
+          window.trialGazeY.push(Math.round(pred.y));
+          window.trialGazeT.push(Math.round(t * 1000));
+        }
       }
       // check for quit (typically the Esc key)
       if (psychoJS.experiment.experimentEnded || psychoJS.eventManager.getKeys({keyList:['escape']}).length > 0) {
@@ -736,7 +776,6 @@ function EnsayoRoutineEachFrame() {
   }
   
   
-var resultado_ensayo;
 function EnsayoRoutineEnd(snapshot) {
     return async function () {
       //--- Ending Routine 'Ensayo' ---
@@ -758,34 +797,18 @@ function EnsayoRoutineEnd(snapshot) {
       
       respuesta.stop();
       // Run 'End Routine' code from code
-      let pct_valido = window.muestras_totales_ensayo > 0 ? Math.round((window.muestras_validas_ensayo / window.muestras_totales_ensayo) * 100) : 0;
-      let x_prom = window.lista_gx.length > 0 ? Number((window.lista_gx.reduce((a, b) => a + b, 0) / window.lista_gx.length).toFixed(3)) : null;
-      let y_prom = window.lista_gy.length > 0 ? Number((window.lista_gy.reduce((a, b) => a + b, 0) / window.lista_gy.length).toFixed(3)) : null;
+      const meanX = window.trialGazeX.length > 0
+        ? Math.round(window.trialGazeX.reduce((a, b) => a + b, 0) / window.trialGazeX.length)
+        : '';
+      const meanY = window.trialGazeY.length > 0
+        ? Math.round(window.trialGazeY.reduce((a, b) => a + b, 0) / window.trialGazeY.length)
+        : '';
       
-      psychoJS.experiment.addData("porcentaje_muestras_validas", pct_valido);
-      psychoJS.experiment.addData("mirada_x_prom", x_prom);
-      psychoJS.experiment.addData("mirada_y_prom", y_prom);
-      
-      var tecla = respuesta.keys;
-      var resultado_ensayo = "OTRO";
-      if (tipo === "GO") {
-        if (tecla === "space") {
-          resultado_ensayo = "ACIERTO";
-          window.total_aciertos += 1;
-        } else {
-          resultado_ensayo = "OMISION";
-          window.total_omisiones += 1;
-        }
-      } else if (tipo === "NO") {
-        if (tecla === "space") {
-          resultado_ensayo = "ERROR_COMISION";
-          window.total_errores_comision += 1;
-        } else {
-          resultado_ensayo = "ACIERTO_INHIBICION";
-          window.total_aciertos_inhibicion += 1;
-        }
-      }
-      psychoJS.experiment.addData("resultado_ensayo", resultado_ensayo);
+      psychoJS.experiment.addData('gaze_mean_x', meanX);
+      psychoJS.experiment.addData('gaze_mean_y', meanY);
+      psychoJS.experiment.addData('gaze_trace_x', JSON.stringify(window.trialGazeX));
+      psychoJS.experiment.addData('gaze_trace_y', JSON.stringify(window.trialGazeY));
+      psychoJS.experiment.addData('gaze_trace_t_ms', JSON.stringify(window.trialGazeT));
       if (routineForceEnded) {
           routineTimer.reset();} else if (EnsayoMaxDurationReached) {
           EnsayoClock.add(EnsayoMaxDuration);
@@ -802,7 +825,6 @@ function EnsayoRoutineEnd(snapshot) {
   
   
 var FinalMaxDurationReached;
-var msg_final;
 var _salir_allKeys;
 var FinalMaxDuration;
 var FinalComponents;
@@ -820,17 +842,6 @@ function FinalRoutineBegin(snapshot) {
       routineTimer.reset();
       FinalMaxDurationReached = false;
       // update component parameters for each repeat
-      // Run 'Begin Routine' code from code_3
-      msg_final = "Fin del experimento\n\n" +
-          "Aciertos (GO): " + total_aciertos + "\n" +
-          "Omisiones (GO sin respuesta): " + total_omisiones + "\n" +
-          "Errores de comision (NO-GO): " + total_errores_comision + "\n" +
-          "Inhibiciones correctas (NO-GO): " + total_aciertos_inhibicion + "\n\n" +
-          "Presiona espacio para salir.";
-      psychoJS.experiment.addData("total_aciertos", total_aciertos);
-      psychoJS.experiment.addData("total_omisiones", total_omisiones);
-      psychoJS.experiment.addData("total_errores_comision", total_errores_comision);
-      psychoJS.experiment.addData("total_aciertos_inhibicion", total_aciertos_inhibicion);
       salir.keys = undefined;
       salir.rt = undefined;
       _salir_allKeys = [];
@@ -856,6 +867,9 @@ function FinalRoutineEachFrame() {
       t = FinalClock.getTime();
       frameN = frameN + 1;// number of completed frames (so 0 is the first frame)
       // update/draw components on each frame
+      if (typeof webgazer !== 'undefined') {
+        webgazer.end();
+      }
       
       // *textoFinal* updates
       if (t >= 0 && textoFinal.status === PsychoJS.Status.NOT_STARTED) {
