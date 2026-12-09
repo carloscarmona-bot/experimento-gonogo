@@ -1,27 +1,377 @@
 <!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-    <title>EyeTracker [PsychoPy]</title>
-    <!-- styles -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jquery-ui-dist@1.12.1/jquery-ui.min.css">
-    <link rel="stylesheet" href="https://lib.pavlovia.org/psychojs-2024.2.4.css">
-  </head>
-  <body>
-    <div id="root"></div>
-    <!-- external libraries -->
-    <script src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jquery-ui-dist@1.12.1/jquery-ui.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/preloadjs@1.0.1/lib/preloadjs.min.js"></script>
-    <!-- eyetracker -->
-    <script src="https://webgazer.cs.brown.edu/webgazer.js"></script>
-    <!-- experiment -->
-    <script type="module">
-  import(`./EyeTracker.js?v=${Date.now()}`);
-</script>
-    <!-- legacy browsers -->
-    <script src="https://lib.pavlovia.org/psychojs-2024.2.4.iife.js" nomodule></script>
-    <script src="./EyeTracker-legacy-browsers.js" nomodule></script>
-  </body>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>EyeTracker Go/No-Go (120 Estímulos)</title>
+  <script src="https://webgazer.cs.brown.edu/webgazer.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #1a1a1a;
+      color: #ffffff;
+      font-family: Arial, sans-serif;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    #pantalla {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+    .caja-inicio {
+      background: #262626;
+      padding: 32px 36px;
+      border-radius: 12px;
+      border: 1px solid #444;
+      width: 100%;
+      max-width: 440px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .caja-inicio h2 { margin-bottom: 16px; color: #00d2ff; font-size: 24px; }
+    .campo { margin-bottom: 16px; text-align: left; }
+    .campo label { display: block; margin-bottom: 6px; font-size: 15px; color: #ccc; }
+    .campo input {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 16px;
+      border-radius: 6px;
+      border: 1px solid #555;
+      background: #141414;
+      color: #fff;
+    }
+    .btn-iniciar {
+      width: 100%;
+      padding: 12px;
+      margin-top: 8px;
+      font-size: 17px;
+      font-weight: bold;
+      background: #2ecc71;
+      color: #111;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    #estado-camara {
+      position: fixed;
+      bottom: 12px;
+      right: 16px;
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 20px;
+      background: rgba(0,0,0,0.7);
+      color: #aaa;
+      z-index: 99999;
+    }
+  </style>
+</head>
+<body>
+  <div id="pantalla">
+    <div class="caja-inicio">
+      <h2>EyeTracker Go / No-Go</h2>
+      <div class="campo">
+        <label for="inp-participante">Participante:</label>
+        <input type="text" id="inp-participante" placeholder="Ej: P01" autofocus />
+      </div>
+      <div class="campo">
+        <label for="inp-sesion">Sesión:</label>
+        <input type="text" id="inp-sesion" value="001" />
+      </div>
+      <button class="btn-iniciar" id="btn-comenzar">Comenzar</button>
+    </div>
+  </div>
+  <div id="estado-camara">EyeTracker: esperando inicio</div>
+
+  <script>
+    let participante = 'sujeto';
+    let sesion = '001';
+    window.gazeX = null;
+    window.gazeY = null;
+    window.webgazerReady = false;
+    window.muestrasRecibidas = 0;
+    window.resultadosTotales = [];
+
+    function mantenerWebgazerActivo() {
+      if (typeof webgazer === 'undefined') return;
+      webgazer.showVideoPreview(true).showPredictionPoints(true);
+
+      const vc = document.getElementById('webgazerVideoContainer');
+      if (vc) {
+        vc.style.position = 'fixed';
+        vc.style.top = '0px';
+        vc.style.left = '0px';
+        vc.style.width = '120px';
+        vc.style.height = '90px';
+        vc.style.opacity = '0.01';
+        vc.style.pointerEvents = 'none';
+        vc.style.zIndex = '-1';
+      }
+
+      const dot = document.getElementById('webgazerGazeDot');
+      if (dot) {
+        dot.style.zIndex = '99999';
+        dot.style.pointerEvents = 'none';
+      }
+    }
+
+    const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    function esperarEspacio() {
+      return new Promise((resolve) => {
+        function onKey(e) {
+          if (e.code === 'Space' || e.key === ' ') {
+            e.preventDefault();
+            window.removeEventListener('keydown', onKey);
+            resolve();
+          }
+        }
+        window.addEventListener('keydown', onKey);
+      });
+    }
+
+    async function ejecutarCalibracion9Puntos() {
+      const pantalla = document.getElementById('pantalla');
+      const badge = document.getElementById('estado-camara');
+
+      pantalla.innerHTML = `
+        <p id="cal-msg" style="position:fixed;top:24px;left:0;width:100%;text-align:center;font-size:20px;color:#fff;padding:0 16px;">
+          Activando cámara y detectando rostro... Mira hacia la pantalla.
+        </p>
+        <div id="punto-mirada" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:#00d2ff;border:4px solid white;box-shadow:0 0 18px #00d2ff;transition:left 0.4s ease,top 0.4s ease;z-index:10001;display:none;"></div>
+      `;
+
+      if (typeof webgazer !== 'undefined') {
+        try {
+          await webgazer
+            .setRegression('ridge')
+            .setGazeListener((data) => {
+              if (data && typeof data.x === 'number' && typeof data.y === 'number') {
+                window.gazeX = Math.round(data.x);
+                window.gazeY = Math.round(data.y);
+                window.muestrasRecibidas++;
+                if (badge) {
+                  badge.style.color = '#2ecc71';
+                  badge.textContent = `EyeTracker activo (${window.gazeX}, ${window.gazeY})`;
+                }
+              }
+              mantenerWebgazerActivo();
+            })
+            .begin();
+          window.webgazerReady = true;
+          mantenerWebgazerActivo();
+        } catch (e) {
+          if (badge) {
+            badge.style.color = '#ff2e2e';
+            badge.textContent = 'Error: permite la cámara en el navegador';
+          }
+        }
+      }
+
+      let esperaMax = 0;
+      while (window.muestrasRecibidas < 3 && esperaMax < 6000) {
+        await esperar(200);
+        esperaMax += 200;
+      }
+
+      const msg = document.getElementById('cal-msg');
+      const punto = document.getElementById('punto-mirada');
+      if (msg) msg.textContent = 'Sigue el punto azul con tu mirada (sin hacer clic)...';
+      if (punto) punto.style.display = 'block';
+
+      const puntos = [
+        { x: 50, y: 50 }, { x: 12, y: 15 }, { x: 50, y: 15 },
+        { x: 88, y: 15 }, { x: 88, y: 50 }, { x: 88, y: 85 },
+        { x: 50, y: 85 }, { x: 12, y: 85 }, { x: 12, y: 50 }
+      ];
+
+      for (let i = 0; i < puntos.length; i++) {
+        const pt = puntos[i];
+        punto.style.left = `${pt.x}%`;
+        punto.style.top = `${pt.y}%`;
+        await esperar(450);
+
+        const pxX = (pt.x / 100) * window.innerWidth;
+        const pxY = (pt.y / 100) * window.innerHeight;
+        for (let m = 0; m < 8; m++) {
+          if (typeof webgazer !== 'undefined' && window.webgazerReady) {
+            webgazer.recordScreenPosition(pxX, pxY, 'click');
+          }
+          mantenerWebgazerActivo();
+          await esperar(140);
+        }
+      }
+    }
+
+    async function mostrarInstrucciones() {
+      const pantalla = document.getElementById('pantalla');
+      pantalla.innerHTML = `
+        <div style="max-width:740px;line-height:1.6;">
+          <h2 style="font-size:32px;margin-bottom:18px;color:#00d2ff;">INSTRUCCIONES</h2>
+          <p style="font-size:22px;margin-bottom:14px;">Presiona la <b>BARRA ESPACIADORA</b> lo más rápido posible cuando aparezca una palabra en <b style="color:#2ecc71;">VERDE (GO)</b>.</p>
+          <p style="font-size:22px;margin-bottom:24px;">No presiones nada si aparece una palabra en <b style="color:#ff2e2e;">ROJO (NO-GO)</b>.</p>
+          <p style="font-size:18px;color:#cccccc;">Presiona <b>ESPACIO</b> para comenzar (120 ensayos).</p>
+        </div>
+      `;
+      await esperarEspacio();
+    }
+
+    function crearLista120Estimulos() {
+      const palabrasGo = [
+        'AVANZAR', 'CORRER', 'SALTAR', 'CAMINAR', 'SEGUIR', 'ACTUAR', 'PULSAR', 'MOVER', 'INICIAR', 'ABRIR',
+        'CRUZAR', 'SUBIR', 'ENTRAR', 'ACELERAR', 'IMPULSAR', 'LANZAR', 'TOCAR', 'ACTIVAR', 'EMPEZAR', 'CONTINUAR',
+        'SOL', 'LUNA', 'ESTRELLA', 'CIELO', 'NUBE', 'VIENTO', 'LLUVIA', 'MAR', 'RIO', 'LAGO',
+        'MONTE', 'BOSQUE', 'ARBOL', 'FLOR', 'HOJA', 'ROCA', 'ARENA', 'PLAYA', 'ISLA', 'VALLE',
+        'CASA', 'PUERTA', 'VENTANA', 'MESA', 'SILLA', 'LIBRO', 'LAPIZ', 'PAPEL', 'RELOJ', 'LLAVE',
+        'CAMINO', 'PUENTE', 'TORRE', 'PLAZA', 'PARQUE', 'JARDIN', 'FUENTE', 'FAROL', 'MURO', 'TECHO',
+        'VERDE', 'CLARO', 'LUZ', 'BRILLO', 'CHISPA', 'FUEGO', 'CALOR', 'AGUA', 'AIRE', 'TIERRA',
+        'PASO', 'SALTO', 'GIRO', 'VUELO', 'RUMBO', 'META', 'LOGRO', 'RITMO', 'PULSO', 'FUERZA',
+        'NORTE', 'SUR', 'ESTE', 'OESTE', 'CENTRO', 'CIMA', 'CUMBRE', 'HORIZONTE', 'AURORA', 'TARDE'
+      ];
+
+      const palabrasNoGo = [
+        'ALTO', 'FRENAR', 'PARAR', 'DETENER', 'ESPERAR', 'PAUSA', 'QUIETO', 'CERRAR', 'BLOQUEAR', 'IMPEDIR',
+        'EVITAR', 'NEGAR', 'CORTAR', 'ANULAR', 'SUSPENDER', 'CALMA', 'SILENCIO', 'SOMBRA', 'NOCHE', 'HIELO',
+        'MURO', 'LIMITE', 'BORDE', 'FIN', 'CIERRE', 'OBSTACULO', 'BARRERA', 'FRENO', 'REPOSO', 'INMOVIL'
+      ];
+
+      let lista = [];
+      palabrasGo.forEach((p) => lista.push({ estimulo: p, tipo: 'go' }));
+      palabrasNoGo.forEach((p) => lista.push({ estimulo: p, tipo: 'nogo' }));
+
+      for (let i = lista.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [lista[i], lista[j]] = [lista[j], lista[i]];
+      }
+      return lista;
+    }
+
+    function ejecutarUnEnsayo(item, numero) {
+      return new Promise(async (resolve) => {
+        const pantalla = document.getElementById('pantalla');
+        const esNoGo = item.tipo === 'nogo';
+        const colorHex = esNoGo ? '#ff2e2e' : '#2ecc71';
+        let gazeSamples = [];
+        let inicioEnsayo = performance.now();
+
+        const muestreo = setInterval(() => {
+          mantenerWebgazerActivo();
+          if (window.gazeX !== null && window.gazeY !== null) {
+            const ms = Math.round(performance.now() - inicioEnsayo);
+            gazeSamples.push(`${ms}ms:${window.gazeX},${window.gazeY}`);
+          }
+        }, 33);
+
+        pantalla.innerHTML = '<div style="font-size:76px;font-weight:bold;color:#ffffff;">+</div>';
+        await esperar(500);
+
+        pantalla.innerHTML = `<div style="font-size:88px;font-weight:bold;color:${colorHex};letter-spacing:2px;">${item.estimulo}</div>`;
+        const inicioEstimulo = performance.now();
+        let tecla = 'none';
+        let rt = '';
+        let terminado = false;
+
+        function finalizarEnsayo() {
+          if (terminado) return;
+          terminado = true;
+          window.removeEventListener('keydown', onKey);
+          clearInterval(muestreo);
+          pantalla.innerHTML = '';
+
+          const acierto = (item.tipo === 'go' && tecla === 'space') ||
+                          (item.tipo === 'nogo' && tecla === 'none') ? 1 : 0;
+
+          window.resultadosTotales.push({
+            participante: participante,
+            sesion: sesion,
+            ensayo: numero,
+            estimulo: item.estimulo,
+            condicion: item.tipo,
+            color: esNoGo ? 'rojo' : 'verde',
+            respuesta_tecla: tecla,
+            acierto: acierto,
+            tiempo_reaccion_s: rt,
+            mirada_x_final: window.gazeX ?? '',
+            mirada_y_final: window.gazeY ?? '',
+            trayectoria_mirada_ms_xy: gazeSamples.join(' | ')
+          });
+
+          resolve();
+        }
+
+        function onKey(e) {
+          if (e.code === 'Space' || e.key === ' ') {
+            e.preventDefault();
+            tecla = 'space';
+            rt = Number(((performance.now() - inicioEstimulo) / 1000).toFixed(4));
+            finalizarEnsayo();
+          }
+        }
+
+        window.addEventListener('keydown', onKey);
+        setTimeout(finalizarEnsayo, 1700);
+      });
+    }
+
+    function descargarCSVResultados() {
+      if (!window.resultadosTotales.length) return;
+      const cabeceras = Object.keys(window.resultadosTotales[0]);
+      const filas = [cabeceras.join(',')];
+      window.resultadosTotales.forEach((f) => {
+        filas.push(cabeceras.map((c) => `"${String(f[c] ?? '').replace(/"/g, '""')}"`).join(','));
+      });
+      const blob = new Blob(['\uFEFF' + filas.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${participante}_resultados_120_GoNoGo_EyeTracker.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('btn-comenzar').addEventListener('click', async () => {
+      const inpP = document.getElementById('inp-participante').value.trim();
+      const inpS = document.getElementById('inp-sesion').value.trim();
+      if (inpP) participante = inpP;
+      if (inpS) sesion = inpS;
+
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+
+      await ejecutarCalibracion9Puntos();
+      await mostrarInstrucciones();
+
+      const lista120 = crearLista120Estimulos();
+      for (let i = 0; i < lista120.length; i++) {
+        await ejecutarUnEnsayo(lista120[i], i + 1);
+      }
+
+      descargarCSVResultados();
+
+      const pantalla = document.getElementById('pantalla');
+      pantalla.innerHTML = `
+        <div style="max-width:720px;line-height:1.6;">
+          <h2 style="font-size:32px;margin-bottom:18px;color:#2ecc71;">¡Experimento finalizado!</h2>
+          <p style="font-size:21px;margin-bottom:20px;">Se ha descargado el archivo CSV con los 120 ensayos (Go/No-Go y EyeTracker).</p>
+          <p style="font-size:18px;color:#cccccc;">Ya puedes cerrar esta ventana.</p>
+        </div>
+      `;
+      if (typeof webgazer !== 'undefined' && window.webgazerReady) {
+        webgazer.end();
+      }
+    });
+  </script>
+</body>
 </html>
