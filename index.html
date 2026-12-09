@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
   <title>EyeTracker Go/No-Go (120 Estímulos)</title>
-  <script src="https://webgazer.cs.brown.edu/webgazer.js"></script>
+  <script src="https://unpkg.com/webgazer@2.1.0/dist/webgazer.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -150,35 +150,54 @@
         <div id="punto-mirada" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:#00d2ff;border:4px solid white;box-shadow:0 0 18px #00d2ff;transition:left 0.4s ease,top 0.4s ease;z-index:10001;display:none;"></div>
       `;
 
-      if (typeof webgazer !== 'undefined') {
-        try {
-          if (webgazer.params) {
-            webgazer.params.faceMeshSolutionPath = 'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh';
-          }
+      // 1. Verificar permiso y disponibilidad real de hardware antes de WebGazer
+      try {
+        const testStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        testStream.getTracks().forEach(t => t.stop());
+      } catch (camErr) {
+        if (badge) {
+          badge.style.color = '#ff2e2e';
+          badge.textContent = `Cámara bloqueada: ${camErr.name}`;
+        }
+        return;
+      }
 
-          await webgazer
-            .setRegression('ridge')
-            .setGazeListener((data) => {
-              if (data && typeof data.x === 'number' && typeof data.y === 'number') {
-                window.gazeX = Math.round(data.x);
-                window.gazeY = Math.round(data.y);
-                window.muestrasRecibidas++;
-                if (badge) {
-                  badge.style.color = '#2ecc71';
-                  badge.textContent = `EyeTracker activo (${window.gazeX}, ${window.gazeY})`;
-                }
+      // 2. Verificar que la librería WebGazer cargó correctamente
+      if (typeof webgazer === 'undefined') {
+        if (badge) {
+          badge.style.color = '#ff2e2e';
+          badge.textContent = 'Error: librería WebGazer no cargó (revisa red/escudo)';
+        }
+        return;
+      }
+
+      try {
+        if (webgazer.params) {
+          webgazer.params.faceMeshSolutionPath = 'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh';
+        }
+
+        await webgazer
+          .setRegression('ridge')
+          .setGazeListener((data) => {
+            if (data && typeof data.x === 'number' && typeof data.y === 'number') {
+              window.gazeX = Math.round(data.x);
+              window.gazeY = Math.round(data.y);
+              window.muestrasRecibidas++;
+              if (badge) {
+                badge.style.color = '#2ecc71';
+                badge.textContent = `EyeTracker activo (${window.gazeX}, ${window.gazeY})`;
               }
-              mantenerWebgazerActivo();
-            })
-            .begin();
-          window.webgazerReady = true;
-          mantenerWebgazerActivo();
-        } catch (e) {
-          console.error('Detalle técnico del error de cámara:', e);
-          if (badge) {
-            badge.style.color = '#ff2e2e';
-            badge.textContent = `Error cámara: ${e.name || e.message || 'revisa la consola'}`;
-          }
+            }
+            mantenerWebgazerActivo();
+          })
+          .begin();
+        window.webgazerReady = true;
+        mantenerWebgazerActivo();
+      } catch (e) {
+        console.error('Detalle técnico del error de cámara:', e);
+        if (badge) {
+          badge.style.color = '#ff2e2e';
+          badge.textContent = `Error WebGazer: ${e.name || e.message || 'fallo interno'}`;
         }
       }
 
