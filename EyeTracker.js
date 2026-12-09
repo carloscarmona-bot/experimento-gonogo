@@ -94,7 +94,6 @@ window.webgazerReady = false;
 window.calibracionTerminada = false;
 window.resultadosTotales = [];
 
-// Capa visual garantizada encima de PsychoJS para mostrar instrucciones, cruz y estímulos
 function obtenerCapaEstimulo() {
   let capa = document.getElementById('capa-estimulos');
   if (!capa) {
@@ -252,8 +251,8 @@ function instruccionesRoutineBegin() {
     capa.innerHTML = `
       <div style="max-width:720px;line-height:1.6;">
         <h2 style="font-size:32px;margin-bottom:18px;color:#00d2ff;">INSTRUCCIONES</h2>
-        <p style="font-size:22px;margin-bottom:14px;">Presiona la <b>BARRA ESPACIADORA</b> lo más rápido posible cuando aparezca un estímulo <b>GO</b>.</p>
-        <p style="font-size:22px;margin-bottom:24px;">No presiones nada si aparece un estímulo <b>NO-GO</b>.</p>
+        <p style="font-size:22px;margin-bottom:14px;">Presiona la <b>BARRA ESPACIADORA</b> lo más rápido posible cuando aparezca un estímulo <b style="color:#2ecc71;">GO (VERDE)</b>.</p>
+        <p style="font-size:22px;margin-bottom:24px;">No presiones nada si aparece un estímulo <b style="color:#ff2e2e;">NO-GO (ROJO)</b>.</p>
         <p style="font-size:18px;color:#cccccc;">Presiona <b>ESPACIO</b> para comenzar.</p>
       </div>
     `;
@@ -285,7 +284,7 @@ function instruccionesRoutineEnd() {
 }
 
 // ==========================================
-// BUCLE DE ENSAYOS (ESTÍMULOS VISIBLES EN HTML)
+// BUCLE DE ENSAYOS (GO VERDE / NO-GO ROJO / ALEATORIO)
 // ==========================================
 var listaEnsayosGlobal = [];
 
@@ -308,19 +307,31 @@ function trialsLoopBegin(trialsLoopScheduler) {
         }
       }
     } catch (e) {
-      console.warn('Usando estímulos por defecto:', e);
+      console.warn('No se pudo leer estimulos.csv:', e);
     }
 
-    if (listaEnsayosGlobal.length === 0) {
-      listaEnsayosGlobal = [
-        { estimulo: 'GO', tipo: 'go' },
-        { estimulo: 'NO-GO', tipo: 'nogo' },
-        { estimulo: 'GO', tipo: 'go' },
-        { estimulo: 'NO-GO', tipo: 'nogo' },
-        { estimulo: 'GO', tipo: 'go' }
-      ];
+    const tieneNoGo = listaEnsayosGlobal.some((fila) => {
+      const todoTexto = Object.values(fila).join(' ').toLowerCase();
+      return /no[\s\-_]?go|rojo|red|inhib/i.test(todoTexto);
+    });
+
+    if (listaEnsayosGlobal.length === 0 || !tieneNoGo) {
+      const palabrasBase = listaEnsayosGlobal.length > 0
+        ? listaEnsayosGlobal.map(r => Object.values(r)[0]).filter(Boolean)
+        : ['GO', 'NO-GO'];
+
+      listaEnsayosGlobal = [];
+      for (let i = 0; i < 14; i++) {
+        const texto = palabrasBase.length > 1 ? palabrasBase[i % palabrasBase.length] : 'GO';
+        listaEnsayosGlobal.push({ estimulo: texto, tipo: 'go' });
+      }
+      for (let i = 0; i < 6; i++) {
+        const texto = palabrasBase.length > 1 ? palabrasBase[i % palabrasBase.length] : 'NO-GO';
+        listaEnsayosGlobal.push({ estimulo: texto, tipo: 'nogo' });
+      }
     }
 
+    // Mezclar ensayos en orden completamente aleatorio
     for (let i = listaEnsayosGlobal.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [listaEnsayosGlobal[i], listaEnsayosGlobal[j]] = [listaEnsayosGlobal[j], listaEnsayosGlobal[i]];
@@ -356,12 +367,16 @@ function trialRoutineBegin(row, numero) {
 
     const columnas = Object.values(row || {});
     const valorBruto = row.palabra || row.word || row.estimulo || row.texto || row.stimulus || row.imagen || row.image || (columnas[0] !== undefined ? String(columnas[0]) : 'GO');
-    const condBruta = row.tipo || row.condicion || row.condition || (columnas[1] || '');
+    const condRaw = String(row.tipo || row.condicion || row.condition || row.color || (columnas[1] || '')).trim();
+
+    const textoCompleto = `${valorBruto} ${condRaw}`.toLowerCase();
+    const esNoGo = /no[\s\-_]?go|rojo|red|inhib/i.test(textoCompleto);
 
     ensayoActualInfo = {
       ensayo: numero,
       estimulo: valorBruto,
-      condicion: condBruta
+      condicion: esNoGo ? 'nogo' : 'go',
+      colorHex: esNoGo ? '#ff2e2e' : '#2ecc71'
     };
 
     respTrial.keys = undefined;
@@ -386,22 +401,21 @@ function trialRoutineEachFrame() {
 
     const capa = obtenerCapaEstimulo();
 
-    // 0.0s a 0.5s: Cruz de fijación (+)
     if (t < 0.5) {
       if (faseMostrada !== 'cruz') {
         faseMostrada = 'cruz';
         capa.innerHTML = '<div style="font-size:76px;font-weight:bold;color:#ffffff;">+</div>';
       }
     } else if (t >= 0.5 && t < 2.2) {
-      // 0.5s a 2.2s: Estímulo Go/No-Go (texto o imagen)
       if (faseMostrada !== 'estimulo') {
         faseMostrada = 'estimulo';
         const texto = ensayoActualInfo.estimulo.trim();
+        const color = ensayoActualInfo.colorHex;
         const esImg = /\.(png|jpg|jpeg|gif|webp|bmp)$/i.test(texto);
         if (esImg) {
-          capa.innerHTML = `<img src="${texto}" style="max-width:45vw;max-height:45vh;object-fit:contain;" />`;
+          capa.innerHTML = `<img src="${texto}" style="max-width:45vw;max-height:45vh;object-fit:contain;border:8px solid ${color};border-radius:12px;" />`;
         } else {
-          capa.innerHTML = `<div style="font-size:84px;font-weight:bold;color:#ffffff;letter-spacing:2px;">${texto}</div>`;
+          capa.innerHTML = `<div style="font-size:92px;font-weight:bold;color:${color};letter-spacing:2px;text-shadow:0 0 14px rgba(0,0,0,0.6);">${texto}</div>`;
         }
         respTrial.clock.reset();
         respTrial.start();
@@ -434,6 +448,7 @@ function trialRoutineEnd() {
 
     psychoJS.experiment.addData('estimulo_mostrado', ensayoActualInfo.estimulo);
     psychoJS.experiment.addData('condicion', ensayoActualInfo.condicion);
+    psychoJS.experiment.addData('color_mostrado', ensayoActualInfo.condicion === 'nogo' ? 'rojo' : 'verde');
     psychoJS.experiment.addData('resp.keys', tecla);
     psychoJS.experiment.addData('resp.rt', rt);
     psychoJS.experiment.addData('gaze_x_final', gx);
@@ -446,6 +461,7 @@ function trialRoutineEnd() {
       ensayo: ensayoActualInfo.ensayo,
       estimulo: ensayoActualInfo.estimulo,
       condicion: ensayoActualInfo.condicion,
+      color: ensayoActualInfo.condicion === 'nogo' ? 'rojo' : 'verde',
       respuesta_tecla: tecla,
       tiempo_reaccion_s: rt,
       mirada_x_final: gx,
@@ -501,40 +517,4 @@ function despedidaRoutineBegin() {
       </div>
     `;
 
-    keyFinal.start();
-    keyFinal.clearEvents();
-    descargarCSVResultados();
-    return Scheduler.Event.NEXT;
-  };
-}
-
-function despedidaRoutineEachFrame() {
-  return async function () {
-    frameN = frameN + 1;
-    configurarVistaWebgazer();
-    let theseKeys = keyFinal.getKeys({ keyList: ['space'], waitRelease: false });
-    if (theseKeys.length > 0) continueRoutine = false;
-    return continueRoutine ? Scheduler.Event.FLIP_REPEAT : Scheduler.Event.NEXT;
-  };
-}
-
-function despedidaRoutineEnd() {
-  return async function () {
-    obtenerCapaEstimulo().innerHTML = '';
-    keyFinal.stop();
-    if (typeof webgazer !== 'undefined' && window.webgazerReady) {
-      webgazer.end();
-    }
-    routineTimer.reset();
-    return Scheduler.Event.NEXT;
-  };
-}
-
-async function quitPsychoJS(message, isCompleted) {
-  if (psychoJS.experiment.isEntryEmpty()) {
-    psychoJS.experiment.nextEntry();
-  }
-  psychoJS.window.close();
-  psychoJS.quit({ message: message, isCompleted: isCompleted });
-  return Scheduler.Event.QUIT;
-}
+    keyFinal.
