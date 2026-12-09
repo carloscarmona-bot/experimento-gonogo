@@ -2,8 +2,7 @@
  * Eyetracker *
  *******************/
 
-import { core, data, sound, util, visual, hardware } from './lib/psychojs-2026.2.5.js';
-const { PsychoJS } = core;
+import { core, data, sound, util, visual, hardware } from 'https://lib.pavlovia.org/psychojs-2024.2.4.js';
 const { TrialHandler, MultiStairHandler } = data;
 const { Scheduler } = util;
 //some handy aliases as in the psychopy scripts;
