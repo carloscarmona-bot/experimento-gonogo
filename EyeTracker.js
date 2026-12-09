@@ -4,14 +4,11 @@
 
 import { core, data, sound, util, visual, hardware } from 'https://lib.pavlovia.org/psychojs-2024.2.4.js';
 const { PsychoJS } = core;
-const { TrialHandler, MultiStairHandler } = data;
+const { TrialHandler } = data;
 const { Scheduler } = util;
-const { abs, sin, cos, PI: pi, sqrt } = Math;
-const { round } = util;
 
-// Inicializar ventana y PsychoJS
 const psychoJS = new PsychoJS({
-  debug: true
+  debug: false
 });
 
 psychoJS.openWindow({
@@ -23,7 +20,7 @@ psychoJS.openWindow({
   backgroundFit: 'none',
 });
 
-let expName = 'EyeTracker';
+let expName = 'EyeTracker_GoNoGo';
 let expInfo = {
   'participante': '',
   'sesion': '001',
@@ -83,17 +80,13 @@ async function updateInfo() {
   expInfo['psychopyVersion'] = '2024.2.4';
   expInfo['OS'] = window.navigator.platform;
   expInfo['frameRate'] = psychoJS.window.getActualFrameRate();
-  if (typeof expInfo['frameRate'] !== 'undefined') {
-    frameDur = 1.0 / Math.round(expInfo['frameRate']);
-  } else {
-    frameDur = 1.0 / 60.0;
-  }
+  frameDur = (typeof expInfo['frameRate'] !== 'undefined') ? (1.0 / Math.round(expInfo['frameRate'])) : (1.0 / 60.0);
   util.addInfoFromUrl(expInfo);
-  psychoJS.experiment.dataFileName = `${expInfo['participante']}_${expName}_${expInfo['date']}`;
+  psychoJS.experiment.dataFileName = `${expInfo['participante'] || 'sujeto'}_${expName}_${expInfo['date']}`;
   return Scheduler.Event.NEXT;
 }
 
-// Variables globales de componentes y mirada
+// Variables globales
 var globalClock;
 var routineTimer;
 var textoInstrucciones;
@@ -108,20 +101,40 @@ window.gazeX = null;
 window.gazeY = null;
 window.webgazerReady = false;
 window.calibracionTerminada = false;
+window.resultadosTotales = [];
+
+// Mantener el punto de mirada visible y ocultar el video de la persona en todo momento
+function configurarVistaWebgazer() {
+  if (typeof webgazer === 'undefined') return;
+  webgazer.showVideoPreview(false).showPredictionPoints(true);
+
+  const videoContainer = document.getElementById('webgazerVideoContainer');
+  if (videoContainer) {
+    videoContainer.style.opacity = '0';
+    videoContainer.style.pointerEvents = 'none';
+    videoContainer.style.width = '1px';
+    videoContainer.style.height = '1px';
+  }
+
+  const gazeDot = document.getElementById('webgazerGazeDot');
+  if (gazeDot) {
+    gazeDot.style.zIndex = '99999';
+    gazeDot.style.pointerEvents = 'none';
+  }
+}
 
 async function experimentInit() {
   globalClock = new util.Clock();
   routineTimer = new util.CountdownTimer();
 
-  // Rutina de instrucciones
   textoInstrucciones = new visual.TextStim({
     win: psychoJS.window,
     name: 'textoInstrucciones',
-    text: 'Instrucciones:\n\nPresiona la BARRA ESPACIADORA lo más rápido posible cuando aparezca un estímulo GO.\nNo presiones nada si aparece un estímulo NO-GO.\n\nPresiona ESPACIO para comenzar.',
+    text: 'INSTRUCCIONES\n\nPresiona la BARRA ESPACIADORA lo más rápido posible cuando veas un estímulo GO.\nNo presiones nada si aparece un estímulo NO-GO.\n\n(El punto rojo indica hacia dónde detecta tu mirada).\n\nPresiona ESPACIO para comenzar.',
     font: 'Arial',
     units: 'height',
     pos: [0, 0],
-    height: 0.04,
+    height: 0.038,
     wrapWidth: 1.4,
     color: new util.Color('white')
   });
@@ -132,7 +145,6 @@ async function experimentInit() {
     waitForStart: true
   });
 
-  // Rutina de ensayo Go / No-Go
   cruz = new visual.TextStim({
     win: psychoJS.window,
     name: 'cruz',
@@ -140,7 +152,7 @@ async function experimentInit() {
     font: 'Arial',
     units: 'height',
     pos: [0, 0],
-    height: 0.08,
+    height: 0.09,
     color: new util.Color('white')
   });
 
@@ -151,7 +163,7 @@ async function experimentInit() {
     font: 'Arial',
     units: 'height',
     pos: [0, 0],
-    height: 0.09,
+    height: 0.1,
     wrapWidth: 1.5,
     color: new util.Color('white')
   });
@@ -162,15 +174,14 @@ async function experimentInit() {
     waitForStart: true
   });
 
-  // Rutina final
   textoFinal = new visual.TextStim({
     win: psychoJS.window,
     name: 'textoFinal',
-    text: '¡Has terminado el experimento!\n\nTus datos se descargarán automáticamente.\nPresiona ESPACIO para salir.',
+    text: '¡Experimento finalizado!\n\nSe ha descargado el archivo CSV con tus resultados de Go/No-Go y EyeTracker.\n\nPresiona ESPACIO para cerrar.',
     font: 'Arial',
     units: 'height',
     pos: [0, 0],
-    height: 0.045,
+    height: 0.04,
     wrapWidth: 1.4,
     color: new util.Color('white')
   });
@@ -185,12 +196,12 @@ async function experimentInit() {
 }
 
 // ==========================================
-// RUTINA 1: CALIBRACIÓN DE 9 PUNTOS
+// RUTINA 1: CALIBRACIÓN DE 9 PUNTOS CON LA MIRADA (SIN CLIC)
 // ==========================================
 var frameN;
 var continueRoutine;
 
-function calibracionRoutineBegin(snapshot) {
+function calibracionRoutineBegin() {
   return async function () {
     frameN = -1;
     continueRoutine = true;
@@ -202,48 +213,51 @@ function calibracionRoutineBegin(snapshot) {
     const overlay = document.createElement('div');
     overlay.id = 'cal-overlay';
     overlay.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:#1a1a1a;z-index:10000;color:white;font-family:Arial,sans-serif;';
-    overlay.innerHTML = '<p id="cal-msg" style="text-align:center;margin-top:20px;font-size:18px;pointer-events:none;">Mira cada uno de los 9 puntos rojos y haz clic 3 veces en cada uno hasta que queden en verde.</p>';
+    overlay.innerHTML = '<p id="cal-msg" style="text-align:center;margin-top:22px;font-size:19px;pointer-events:none;">Iniciando seguimiento ocular... Mantén tu cabeza quieta y sigue cada punto con la mirada.</p>';
     document.body.appendChild(overlay);
 
-    // 9 puntos en cuadrícula 3x3
+    const puntoObjetivo = document.createElement('div');
+    puntoObjetivo.id = 'punto-mirada';
+    puntoObjetivo.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:#00d2ff;border:4px solid white;box-shadow:0 0 18px #00d2ff;transition:left 0.4s ease, top 0.4s ease;z-index:10001;display:none;';
+    overlay.appendChild(puntoObjetivo);
+
+    // 9 posiciones en cuadrícula 3x3
     const puntos = [
-      { x: 10, y: 15 }, { x: 50, y: 15 }, { x: 90, y: 15 },
-      { x: 10, y: 50 }, { x: 50, y: 50 }, { x: 90, y: 50 },
-      { x: 10, y: 85 }, { x: 50, y: 85 }, { x: 90, y: 85 }
+      { x: 50, y: 50 },
+      { x: 12, y: 15 }, { x: 50, y: 15 }, { x: 88, y: 15 },
+      { x: 88, y: 50 }, { x: 88, y: 85 }, { x: 50, y: 85 },
+      { x: 12, y: 85 }, { x: 12, y: 50 }
     ];
 
-    let puntosCompletados = 0;
+    async function ejecutarSecuenciaMirada() {
+      const msg = document.getElementById('cal-msg');
+      if (msg) msg.textContent = 'Sigue el punto azul con tu mirada (sin mover la cabeza)...';
+      puntoObjetivo.style.display = 'block';
 
-    puntos.forEach((pt) => {
-      let clics = 0;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.style.cssText = `position:fixed;left:${pt.x}%;top:${pt.y}%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:#ff2e2e;border:3px solid white;cursor:pointer;z-index:10001;transition:background 0.15s;`;
+      for (let i = 0; i < puntos.length; i++) {
+        const pt = puntos[i];
+        puntoObjetivo.style.left = `${pt.x}%`;
+        puntoObjetivo.style.top = `${pt.y}%`;
 
-      btn.addEventListener('click', (e) => {
-        if (typeof webgazer !== 'undefined') {
-          webgazer.recordScreenPosition(e.clientX, e.clientY, 'click');
-        }
-        clics++;
-        if (clics === 1) btn.style.background = '#ff8c00';
-        if (clics === 2) btn.style.background = '#ffd700';
-        if (clics >= 3) {
-          btn.style.background = '#2ecc71';
-          btn.disabled = true;
-          btn.style.cursor = 'default';
-          puntosCompletados++;
+        // Esperar 450ms a que los ojos lleguen al punto
+        await new Promise((r) => setTimeout(r, 450));
 
-          if (puntosCompletados >= puntos.length) {
-            overlay.remove();
-            window.calibracionTerminada = true;
+        // Grabar muestras de mirada en esa coordenada durante 1.35 segundos
+        const pxX = (pt.x / 100) * window.innerWidth;
+        const pxY = (pt.y / 100) * window.innerHeight;
+        for (let m = 0; m < 9; m++) {
+          if (typeof webgazer !== 'undefined' && window.webgazerReady) {
+            webgazer.recordScreenPosition(pxX, pxY, 'click');
           }
+          configurarVistaWebgazer();
+          await new Promise((r) => setTimeout(r, 150));
         }
-      });
+      }
 
-      overlay.appendChild(btn);
-    });
+      overlay.remove();
+      window.calibracionTerminada = true;
+    }
 
-    // Iniciar WebGazer en segundo plano
     if (typeof webgazer !== 'undefined') {
       webgazer
         .setGazeListener((data) => {
@@ -251,17 +265,20 @@ function calibracionRoutineBegin(snapshot) {
             window.gazeX = Math.round(data.x);
             window.gazeY = Math.round(data.y);
           }
+          configurarVistaWebgazer();
         })
         .begin()
         .then(() => {
           window.webgazerReady = true;
-          webgazer.showVideoPreview(true).showPredictionPoints(true);
-          const videoContainer = document.getElementById('webgazerVideoContainer');
-          if (videoContainer) videoContainer.style.zIndex = '10002';
+          configurarVistaWebgazer();
+          ejecutarSecuenciaMirada();
         })
         .catch((err) => {
-          console.warn('Cámara no disponible, continuando calibración:', err);
+          console.warn('Cámara no disponible:', err);
+          ejecutarSecuenciaMirada();
         });
+    } else {
+      ejecutarSecuenciaMirada();
     }
 
     return Scheduler.Event.NEXT;
@@ -271,6 +288,7 @@ function calibracionRoutineBegin(snapshot) {
 function calibracionRoutineEachFrame() {
   return async function () {
     frameN = frameN + 1;
+    configurarVistaWebgazer();
     if (window.calibracionTerminada === true) {
       continueRoutine = false;
     }
@@ -282,9 +300,7 @@ function calibracionRoutineEnd() {
   return async function () {
     const overlay = document.getElementById('cal-overlay');
     if (overlay) overlay.remove();
-    if (typeof webgazer !== 'undefined' && window.webgazerReady) {
-      webgazer.showVideoPreview(false).showPredictionPoints(false);
-    }
+    configurarVistaWebgazer();
     routineTimer.reset();
     return Scheduler.Event.NEXT;
   };
@@ -293,7 +309,7 @@ function calibracionRoutineEnd() {
 // ==========================================
 // RUTINA 2: INSTRUCCIONES
 // ==========================================
-function instruccionesRoutineBegin(snapshot) {
+function instruccionesRoutineBegin() {
   return async function () {
     frameN = -1;
     continueRoutine = true;
@@ -302,6 +318,7 @@ function instruccionesRoutineBegin(snapshot) {
     textoInstrucciones.setAutoDraw(true);
     keyInstrucciones.start();
     keyInstrucciones.clearEvents();
+    configurarVistaWebgazer();
     return Scheduler.Event.NEXT;
   };
 }
@@ -309,6 +326,7 @@ function instruccionesRoutineBegin(snapshot) {
 function instruccionesRoutineEachFrame() {
   return async function () {
     frameN = frameN + 1;
+    configurarVistaWebgazer();
     let theseKeys = keyInstrucciones.getKeys({ keyList: ['space'], waitRelease: false });
     if (theseKeys.length > 0) {
       continueRoutine = false;
@@ -327,26 +345,54 @@ function instruccionesRoutineEnd() {
 }
 
 // ==========================================
-// BUCLE DE ENSAYOS (estimulos.csv)
+// BUCLE DE ENSAYOS (CARGA SEGURA DE estimulos.csv)
 // ==========================================
 var trials;
-function trialsLoopBegin(trialsLoopScheduler, snapshot) {
+function trialsLoopBegin(trialsLoopScheduler) {
   return async function () {
+    let listaEnsayos = [];
+
+    try {
+      const resp = await fetch('estimulos.csv');
+      const textoCSV = await resp.text();
+      const lineas = textoCSV.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+      if (lineas.length > 1) {
+        const sep = lineas[0].includes(';') ? ';' : ',';
+        const cabeceras = lineas[0].split(sep).map(h => h.trim().replace(/^"|"$/g, ''));
+        for (let i = 1; i < lineas.length; i++) {
+          const vals = lineas[i].split(sep).map(v => v.trim().replace(/^"|"$/g, ''));
+          let obj = {};
+          cabeceras.forEach((col, idx) => { obj[col] = vals[idx] !== undefined ? vals[idx] : ''; });
+          listaEnsayos.push(obj);
+        }
+      }
+    } catch (e) {
+      console.warn('No se pudo leer estimulos.csv, usando lista por defecto:', e);
+    }
+
+    if (listaEnsayos.length === 0) {
+      listaEnsayos = [
+        { estimulo: 'GO', tipo: 'go' },
+        { estimulo: 'NO-GO', tipo: 'nogo' },
+        { estimulo: 'GO', tipo: 'go' },
+        { estimulo: 'GO', tipo: 'go' },
+        { estimulo: 'NO-GO', tipo: 'nogo' }
+      ];
+    }
+
     trials = new TrialHandler({
       psychoJS: psychoJS,
       nReps: 1,
       method: TrialHandler.Method.RANDOM,
       extraInfo: expInfo,
-      originPath: undefined,
-      trialList: 'estimulos.csv',
-      seed: undefined,
+      trialList: listaEnsayos,
       name: 'trials'
     });
     psychoJS.experiment.addLoop(trials);
     currentLoop = trials;
 
     for (const thisTrial of trials) {
-      snapshot = trials.getSnapshot();
+      const snapshot = trials.getSnapshot();
       trialsLoopScheduler.add(importConditions(snapshot));
       trialsLoopScheduler.add(trialRoutineBegin(snapshot));
       trialsLoopScheduler.add(trialRoutineEachFrame(snapshot));
@@ -367,9 +413,7 @@ function trialsLoopEndIteration(scheduler, snapshot) {
   return async function () {
     if (typeof snapshot !== 'undefined') {
       if (snapshot.finished) {
-        if (typeof scheduler !== 'undefined') {
-          scheduler.stop();
-        }
+        if (typeof scheduler !== 'undefined') scheduler.stop();
       } else {
         psychoJS.experiment.nextEntry(snapshot);
       }
@@ -380,6 +424,8 @@ function trialsLoopEndIteration(scheduler, snapshot) {
 
 var trialClock;
 var gazeSamplesTrial;
+var ensayoActualInfo;
+var numEnsayo = 0;
 
 function trialRoutineBegin(snapshot) {
   return async function () {
@@ -388,10 +434,17 @@ function trialRoutineBegin(snapshot) {
     continueRoutine = true;
     trialClock = new util.Clock();
     gazeSamplesTrial = [];
+    numEnsayo++;
 
     const row = snapshot ? snapshot.getCurrentTrial() : {};
     const columnas = Object.values(row);
-    const textoMostrar = row.palabra || row.word || row.estimulo || row.texto || row.stimulus || (columnas[0] !== undefined ? String(columnas[0]) : '+');
+    const textoMostrar = row.palabra || row.word || row.estimulo || row.texto || row.stimulus || row.letra || (columnas[0] !== undefined ? String(columnas[0]) : 'GO');
+
+    ensayoActualInfo = {
+      ensayo: numEnsayo,
+      estimulo: textoMostrar,
+      condicion: row.tipo || row.condicion || row.condition || (columnas[1] || '')
+    };
 
     txtPalabra.setText(textoMostrar);
     respTrial.keys = undefined;
@@ -400,6 +453,7 @@ function trialRoutineBegin(snapshot) {
 
     cruz.setAutoDraw(false);
     txtPalabra.setAutoDraw(false);
+    configurarVistaWebgazer();
 
     return Scheduler.Event.NEXT;
   };
@@ -409,19 +463,19 @@ function trialRoutineEachFrame() {
   return async function () {
     frameN = frameN + 1;
     let t = trialClock.getTime();
+    configurarVistaWebgazer();
 
-    // Guardar muestra de mirada en este frame
     if (window.gazeX !== null && window.gazeY !== null) {
-      gazeSamplesTrial.push(`${window.gazeX}:${window.gazeY}`);
+      gazeSamplesTrial.push(`${Math.round(t * 1000)}ms:${window.gazeX},${window.gazeY}`);
     }
 
-    // 0.0s a 0.5s: Cruz de fijación
+    // 0.0s a 0.5s: Cruz de fijación (+)
     if (t < 0.5) {
       if (cruz.status === PsychoJS.Status.NOT_STARTED) {
         cruz.setAutoDraw(true);
       }
-    } else if (t >= 0.5 && t < 2.0) {
-      // 0.5s a 2.0s: Estímulo Go/No-Go y captura de tecla
+    } else if (t >= 0.5 && t < 2.2) {
+      // 0.5s a 2.2s: Estímulo Go/No-Go visible en pantalla
       if (cruz.status === PsychoJS.Status.STARTED) {
         cruz.setAutoDraw(false);
       }
@@ -433,7 +487,7 @@ function trialRoutineEachFrame() {
       let theseKeys = respTrial.getKeys({ keyList: ['space'], waitRelease: false });
       if (theseKeys.length > 0) {
         respTrial.keys = theseKeys[0].name;
-        respTrial.rt = theseKeys[0].rt;
+        respTrial.rt = Number(theseKeys[0].rt.toFixed(4));
         continueRoutine = false;
       }
     } else {
@@ -444,17 +498,38 @@ function trialRoutineEachFrame() {
   };
 }
 
-function trialRoutineEnd(snapshot) {
+function trialRoutineEnd() {
   return async function () {
     cruz.setAutoDraw(false);
     txtPalabra.setAutoDraw(false);
     respTrial.stop();
 
-    psychoJS.experiment.addData('resp.keys', respTrial.keys || 'none');
-    psychoJS.experiment.addData('resp.rt', respTrial.rt || '');
-    psychoJS.experiment.addData('gaze_x_final', window.gazeX);
-    psychoJS.experiment.addData('gaze_y_final', window.gazeY);
-    psychoJS.experiment.addData('gaze_trayectoria', gazeSamplesTrial.join('|'));
+    const tecla = respTrial.keys || 'none';
+    const rt = respTrial.rt !== undefined ? respTrial.rt : '';
+    const gx = window.gazeX !== null ? window.gazeX : '';
+    const gy = window.gazeY !== null ? window.gazeY : '';
+    const trayectoria = gazeSamplesTrial.join(' | ');
+
+    psychoJS.experiment.addData('estimulo_mostrado', ensayoActualInfo.estimulo);
+    psychoJS.experiment.addData('condicion', ensayoActualInfo.condicion);
+    psychoJS.experiment.addData('resp.keys', tecla);
+    psychoJS.experiment.addData('resp.rt', rt);
+    psychoJS.experiment.addData('gaze_x_final', gx);
+    psychoJS.experiment.addData('gaze_y_final', gy);
+    psychoJS.experiment.addData('gaze_trayectoria', trayectoria);
+
+    window.resultadosTotales.push({
+      participante: expInfo['participante'] || 'sujeto',
+      sesion: expInfo['sesion'] || '001',
+      ensayo: ensayoActualInfo.ensayo,
+      estimulo: ensayoActualInfo.estimulo,
+      condicion: ensayoActualInfo.condicion,
+      respuesta_tecla: tecla,
+      tiempo_reaccion_s: rt,
+      mirada_x_final: gx,
+      mirada_y_final: gy,
+      trayectoria_mirada_ms_xy: trayectoria
+    });
 
     routineTimer.reset();
     return Scheduler.Event.NEXT;
@@ -462,8 +537,33 @@ function trialRoutineEnd(snapshot) {
 }
 
 // ==========================================
-// RUTINA 3: DESPEDIDA Y CIERRE
+// RUTINA 3: DESPEDIDA Y DESCARGA CSV GARANTIZADA
 // ==========================================
+function descargarCSVResultados() {
+  if (!window.resultadosTotales || window.resultadosTotales.length === 0) return;
+  const cabeceras = Object.keys(window.resultadosTotales[0]);
+  const filas = [cabeceras.join(',')];
+
+  window.resultadosTotales.forEach((fila) => {
+    const valores = cabeceras.map((col) => {
+      const val = String(fila[col] ?? '').replace(/"/g, '""');
+      return `"${val}"`;
+    });
+    filas.push(valores.join(','));
+  });
+
+  const contenido = '\uFEFF' + filas.join('\n');
+  const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${expInfo['participante'] || 'sujeto'}_resultados_GoNoGo_EyeTracker.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 function despedidaRoutineBegin() {
   return async function () {
     frameN = -1;
@@ -472,6 +572,7 @@ function despedidaRoutineBegin() {
     textoFinal.setAutoDraw(true);
     keyFinal.start();
     keyFinal.clearEvents();
+    descargarCSVResultados();
     return Scheduler.Event.NEXT;
   };
 }
@@ -479,6 +580,7 @@ function despedidaRoutineBegin() {
 function despedidaRoutineEachFrame() {
   return async function () {
     frameN = frameN + 1;
+    configurarVistaWebgazer();
     let theseKeys = keyFinal.getKeys({ keyList: ['space'], waitRelease: false });
     if (theseKeys.length > 0) {
       continueRoutine = false;
