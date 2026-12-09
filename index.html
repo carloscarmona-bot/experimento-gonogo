@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
   <title>EyeTracker Go/No-Go (120 Estímulos)</title>
-  <script src="https://webgazer.cs.brown.edu/webgazer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/webgazer@3.0.1/dist/webgazer.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -152,6 +152,11 @@
 
       if (typeof webgazer !== 'undefined') {
         try {
+          // Apunta los archivos de MediaPipe al CDN oficial para evitar errores 404 en GitHub Pages
+          if (webgazer.params) {
+            webgazer.params.faceMeshSolutionPath = 'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh';
+          }
+
           await webgazer
             .setRegression('ridge')
             .setGazeListener((data) => {
@@ -170,9 +175,10 @@
           window.webgazerReady = true;
           mantenerWebgazerActivo();
         } catch (e) {
+          console.error('Detalle técnico del error de cámara:', e);
           if (badge) {
             badge.style.color = '#ff2e2e';
-            badge.textContent = 'Error: permite la cámara en el navegador';
+            badge.textContent = `Error cámara: ${e.name || e.message || 'revisa la consola'}`;
           }
         }
       }
