@@ -17,7 +17,9 @@
     <!-- eyetracker -->
     <script src="https://webgazer.cs.brown.edu/webgazer.js"></script>
     <!-- experiment -->
-    <script src="./EyeTracker.js" type="module"></script>
+    <script type="module">
+  import(`./EyeTracker.js?v=${Date.now()}`);
+</script>
     <!-- legacy browsers -->
     <script src="https://lib.pavlovia.org/psychojs-2024.2.4.iife.js" nomodule></script>
     <script src="./EyeTracker-legacy-browsers.js" nomodule></script>
